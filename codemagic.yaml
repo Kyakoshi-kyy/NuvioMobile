@@ -1,0 +1,16 @@
+workflows:
+  ios-pr-3212:
+    name: Build PR 3212 Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Init submodules
+        script: git submodule update --init --recursive
+      - name: Build unsigned Debug IPA
+        script: |
+          chmod +x ./scripts/build-ios-ipa.sh
+          IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh
+    artifacts:
+      - "**/*.ipa"
