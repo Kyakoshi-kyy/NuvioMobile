@@ -6,8 +6,8 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Init submodules
-        script: git submodule update --init --recursive
+      - name: Init iOS submodule (MPVKit)
+        script: git submodule update --init --recursive MPVKit
       - name: Build unsigned Debug IPA
         script: |
           chmod +x ./scripts/build-ios-ipa.sh
