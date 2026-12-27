@@ -9,12 +9,17 @@ workflows:
     scripts:
       - name: Init iOS submodule (MPVKit)
         script: git submodule update --init --recursive MPVKit
-      - name: Build unsigned Debug IPA
+      - name: Build Nuvio Engine XCFramework and unsigned Debug IPA
         script: |
+          set -eo pipefail
+          ls -la ./scripts
+          ENGINE_SCRIPT=$(find ./scripts -maxdepth 2 -type f -iname "*engine*.sh" | head -n 1)
+          if [ -n "$ENGINE_SCRIPT" ]; then
+            echo "Running $ENGINE_SCRIPT"
+            chmod +x "$ENGINE_SCRIPT"
+            "$ENGINE_SCRIPT"
+          fi
           chmod +x ./scripts/build-ios-ipa.sh
-          IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh 2>&1 | tee /tmp/ios-build.log || {
-            grep -n -C 8 -E "FAILURE:|error:|Exception|JAVA_HOME" /tmp/ios-build.log | tail -n 60
-            exit 1
-          }
+          IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh
     artifacts:
       - "**/*.ipa"
