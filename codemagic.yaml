@@ -5,12 +5,16 @@ workflows:
     max_build_duration: 60
     environment:
       xcode: latest
+      java: 17
     scripts:
       - name: Init iOS submodule (MPVKit)
         script: git submodule update --init --recursive MPVKit
       - name: Build unsigned Debug IPA
         script: |
           chmod +x ./scripts/build-ios-ipa.sh
-          IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh
+          IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh 2>&1 | tee /tmp/ios-build.log || {
+            grep -n -C 8 -E "FAILURE:|error:|Exception|JAVA_HOME" /tmp/ios-build.log | tail -n 60
+            exit 1
+          }
     artifacts:
       - "**/*.ipa"
