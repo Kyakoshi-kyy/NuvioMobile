@@ -514,7 +514,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         val response = runCatching {
             httpRequestRaw(
                 method = "POST",
-                url = "$BASE_URL/oauth/token",
+                url = "$AUTH_URL/oauth/token",
                 body = body,
                 headers = mapOf(
                     "Accept" to "application/json",
@@ -599,6 +599,8 @@ object TraktAuthRepository : TrackingAuthProvider {
     private fun clearPendingAuthorization(cancelPolling: Boolean = true) {
         if (cancelPolling) {
             devicePollingJob?.cancel()
+            devicePollingJob = null
+        } else {
             devicePollingJob = null
         }
         authState = authState.copy(
