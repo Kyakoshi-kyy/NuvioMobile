@@ -13,6 +13,10 @@ data class TraktAuthState(
     val userSlug: String? = null,
     val pendingAuthorizationState: String? = null,
     val pendingAuthorizationStartedAtMillis: Long? = null,
+    val pendingUserCode: String? = null,
+    val pendingVerificationUrl: String? = null,
+    val pendingPollIntervalSeconds: Int? = null,
+    val pendingExpiresAtMillis: Long? = null,
 ) {
     val isAuthenticated: Boolean
         get() = !accessToken.isNullOrBlank() && !refreshToken.isNullOrBlank()
@@ -31,6 +35,7 @@ data class TraktAuthUiState(
     val username: String? = null,
     val tokenExpiresAtMillis: Long? = null,
     val pendingAuthorizationStartedAtMillis: Long? = null,
+    val authorizationCode: String? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 )
