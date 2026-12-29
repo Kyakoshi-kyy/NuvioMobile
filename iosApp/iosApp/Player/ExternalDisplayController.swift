@@ -187,20 +187,15 @@ final class ExternalDisplayPlaceholderView: UIView {
         subtitleLabel.isHidden = trimmedSubtitle.isEmpty
 
         if let artwork, artwork.size.height > 0 {
-            let ratio = max(0.5, min(2.0, artwork.size.width / artwork.size.height))
-            posterAspectConstraint?.isActive = false
-            let nextAspect = posterImageView.widthAnchor.constraint(equalTo: posterImageView.heightAnchor, multiplier: ratio)
-            nextAspect.priority = .required
-            nextAspect.isActive = true
-            posterAspectConstraint = nextAspect
-
-            posterImageView.image = artwork
-            posterImageView.isHidden = false
+            // Use the landscape artwork as a full-screen background instead of
+            // constraining it to the small portrait-style poster card.
+            posterImageView.image = nil
+            posterImageView.isHidden = true
             fallbackIconView.isHidden = true
             blurredBackdropView.image = artwork
             UIView.animate(withDuration: 0.25) {
-                self.blurredBackdropView.alpha = 0.7
-                self.blurOverlayView.alpha = 0.85
+                self.blurredBackdropView.alpha = 1.0
+                self.blurOverlayView.alpha = 0.0
             }
         } else {
             posterImageView.image = nil
