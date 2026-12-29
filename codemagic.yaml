@@ -4,6 +4,8 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
+      groups:
+        - nuvio_keys
       xcode: latest
       java: 17
     scripts:
@@ -12,7 +14,14 @@ workflows:
       - name: Prepare iOS dependencies and build unsigned Debug IPA
         script: |
           set -eo pipefail
-          touch local.properties
+          cat > local.properties << EOF
+          NUVIO_SUPABASE_URL=$NUVIO_SUPABASE_URL
+          NUVIO_SUPABASE_ANON_KEY=$NUVIO_SUPABASE_ANON_KEY
+          TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID
+          TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET
+          TRAKT_REDIRECT_URI=nuvio://auth/trakt
+          SIMKL_CLIENT_ID=$SIMKL_CLIENT_ID
+          EOF
           chmod +x ./scripts/prepare-ios-dependencies.sh ./scripts/build-ios-ipa.sh
           ./scripts/prepare-ios-dependencies.sh
           IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh
