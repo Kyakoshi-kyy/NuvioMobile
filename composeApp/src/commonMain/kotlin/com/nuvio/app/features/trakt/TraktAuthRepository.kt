@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -35,7 +37,7 @@ import kotlinx.coroutines.runBlocking
 
 object TraktAuthRepository : TrackingAuthProvider {
     private const val BASE_URL = "https://api.trakt.tv"
-    private const val AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
+    private const val AUTH_URL = "https://auth.trakt.tv"
     private const val API_VERSION = "2"
 
     private val log = Logger.withTag("TraktAuth")
@@ -45,6 +47,7 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val refreshMutex = Mutex()
+    private var devicePollingJob: Job? = null
 
     private val _uiState = MutableStateFlow(TraktAuthUiState())
     val uiState: StateFlow<TraktAuthUiState> = _uiState.asStateFlow()
@@ -118,34 +121,138 @@ object TraktAuthRepository : TrackingAuthProvider {
         return state.userSlug?.takeIf(String::isNotBlank) ?: state.username?.takeIf(String::isNotBlank)
     }
 
-    fun hasRequiredCredentials(): Boolean =
-        TraktConfig.CLIENT_ID.isNotBlank() && TraktConfig.CLIENT_SECRET.isNotBlank()
+    fun hasRequiredCredentials(): Boolean = TraktConfig.CLIENT_ID.isNotBlank()
 
-    fun onConnectRequested(profileId: Int = ProfileRepository.activeProfileId): String? {
+    suspend fun onConnectRequested(profileId: Int = ProfileRepository.activeProfileId): String? {
         ensureLoaded(profileId)
         if (!hasRequiredCredentials()) {
             publish(errorMessage = localizedString(Res.string.trakt_missing_credentials))
             return null
         }
+        devicePollingJob?.cancel()
+        clearPendingAuthorization()
+        publish(isLoading = true, statusMessage = null, errorMessage = null)
 
-        val oauthState = generateOauthState()
+        val requestBody = json.encodeToString(TraktDeviceCodeRequest(clientId = TraktConfig.CLIENT_ID))
+        val response = runCatching {
+            httpRequestRaw(
+                method = "POST",
+                url = "$AUTH_URL/oauth/device/code",
+                body = requestBody,
+                headers = mapOf("Accept" to "application/json", "Content-Type" to "application/json"),
+            )
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            log.w { "Failed to request Trakt device code" }
+        }.getOrNull()
+
+        val device = response?.takeIf { it.status in 200..299 }?.let {
+            runCatching { json.decodeFromString<TraktDeviceCodeResponse>(it.body) }.getOrNull()
+        }
+        if (device == null || device.deviceCode.isBlank() || device.userCode.isBlank() ||
+            device.verificationUrl.isBlank()
+        ) {
+            publish(isLoading = false, errorMessage = localizedString(Res.string.trakt_sign_in_complete_failed))
+            return null
+        }
+
+        val now = TraktPlatformClock.nowEpochMs()
         authState = authState.copy(
-            pendingAuthorizationState = oauthState,
-            pendingAuthorizationStartedAtMillis = TraktPlatformClock.nowEpochMs(),
+            pendingAuthorizationState = device.deviceCode,
+            pendingAuthorizationStartedAtMillis = now,
+            pendingUserCode = device.userCode,
+            pendingVerificationUrl = device.verificationUrl,
+            pendingPollIntervalSeconds = device.interval.coerceAtLeast(1),
+            pendingExpiresAtMillis = now + device.expiresIn.coerceAtLeast(1) * 1_000L,
         )
         persist(profileId)
-        publish(
-            statusMessage = localizedString(Res.string.trakt_complete_sign_in_browser),
-            errorMessage = null,
-        )
-
-        return buildAuthorizationUrl(oauthState)
+        publish(isLoading = false, statusMessage = localizedString(Res.string.trakt_complete_sign_in_browser), errorMessage = null)
+        startDevicePolling(profileId)
+        return device.verificationUrl
     }
 
     fun pendingAuthorizationUrl(profileId: Int = ProfileRepository.activeProfileId): String? {
         ensureLoaded(profileId)
-        val oauthState = authState.pendingAuthorizationState ?: return null
-        return buildAuthorizationUrl(oauthState)
+        return authState.pendingVerificationUrl
+    }
+
+    private fun startDevicePolling(profileId: Int) {
+        val deviceCode = authState.pendingAuthorizationState ?: return
+        val expiresAt = authState.pendingExpiresAtMillis ?: return
+        var intervalSeconds = authState.pendingPollIntervalSeconds ?: 5
+        devicePollingJob?.cancel()
+        devicePollingJob = scope.launch {
+            while (ProfileRepository.activeProfileId == profileId &&
+                authState.pendingAuthorizationState == deviceCode &&
+                TraktPlatformClock.nowEpochMs() < expiresAt
+            ) {
+                delay(intervalSeconds * 1_000L)
+                if (ProfileRepository.activeProfileId != profileId ||
+                    authState.pendingAuthorizationState != deviceCode
+                ) return@launch
+
+                val body = json.encodeToString(TraktDeviceTokenRequest(code = deviceCode, clientId = TraktConfig.CLIENT_ID))
+                val result = runCatching {
+                    httpRequestRaw(
+                        method = "POST",
+                        url = "$AUTH_URL/oauth/device/token",
+                        body = body,
+                        headers = mapOf("Accept" to "application/json", "Content-Type" to "application/json"),
+                    )
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    log.w { "Trakt device authorization polling failed" }
+                }.getOrNull() ?: continue
+
+                if (result.status in 200..299) {
+                    val token = runCatching { json.decodeFromString<TraktTokenResponse>(result.body) }.getOrNull()
+                    if (token != null) {
+                        saveAuthorizedToken(token, profileId)
+                        return@launch
+                    }
+                    clearPendingAuthorization()
+                    persist(profileId)
+                    publish(isLoading = false, errorMessage = localizedString(Res.string.trakt_invalid_token_response))
+                    return@launch
+                }
+
+                val oauthError = runCatching { json.decodeFromString<TraktOAuthError>(result.body) }.getOrNull()?.error
+                when {
+                    oauthError == "authorization_pending" -> Unit
+                    oauthError == "slow_down" || result.status == 429 -> intervalSeconds += 5
+                    else -> {
+                        clearPendingAuthorization()
+                        persist(profileId)
+                        publish(isLoading = false, errorMessage = oauthError ?: localizedString(Res.string.trakt_sign_in_complete_failed))
+                        return@launch
+                    }
+                }
+            }
+
+            if (ProfileRepository.activeProfileId == profileId &&
+                authState.pendingAuthorizationState == deviceCode
+            ) {
+                clearPendingAuthorization()
+                persist(profileId)
+                publish(isLoading = false, errorMessage = localizedString(Res.string.trakt_authorization_expired_reconnect))
+            }
+        }
+    }
+
+    private suspend fun saveAuthorizedToken(token: TraktTokenResponse, profileId: Int) {
+        authState = authState.copy(
+            accessToken = token.accessToken,
+            refreshToken = token.refreshToken,
+            tokenType = token.tokenType,
+            createdAt = token.createdAt,
+            expiresIn = token.expiresIn,
+        )
+        clearPendingAuthorization()
+        persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
+        refreshUserSettings(profileId)
+        publish(isLoading = false, statusMessage = localizedString(Res.string.trakt_connected_status), errorMessage = null)
     }
 
     fun onCancelAuthorization(profileId: Int = ProfileRepository.activeProfileId) {
@@ -306,7 +413,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val response = runCatching {
             httpPostJsonWithHeaders(
-                url = "$BASE_URL/oauth/token",
+                url = "$AUTH_URL/oauth/token",
                 body = body,
                 headers = emptyMap(),
             )
@@ -362,12 +469,11 @@ object TraktAuthRepository : TrackingAuthProvider {
                 TraktRevokeRequest(
                     token = token,
                     clientId = TraktConfig.CLIENT_ID,
-                    clientSecret = TraktConfig.CLIENT_SECRET,
                 ),
             )
             runCatching {
                 httpPostJsonWithHeaders(
-                    url = "$BASE_URL/oauth/revoke",
+                    url = "$AUTH_URL/oauth/revoke",
                     body = body,
                     headers = emptyMap(),
                 )
@@ -401,8 +507,6 @@ object TraktAuthRepository : TrackingAuthProvider {
             TraktRefreshTokenRequest(
                 refreshToken = refreshToken,
                 clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
-                redirectUri = TraktConfig.REDIRECT_URI,
             ),
         )
 
@@ -484,9 +588,15 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     private fun clearPendingAuthorization() {
+        devicePollingJob?.cancel()
+        devicePollingJob = null
         authState = authState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtMillis = null,
+            pendingUserCode = null,
+            pendingVerificationUrl = null,
+            pendingPollIntervalSeconds = null,
+            pendingExpiresAtMillis = null,
         )
     }
 
@@ -516,6 +626,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             username = authState.username,
             tokenExpiresAtMillis = tokenExpiresAtMillis,
             pendingAuthorizationStartedAtMillis = authState.pendingAuthorizationStartedAtMillis,
+            authorizationCode = authState.pendingUserCode,
             statusMessage = statusMessage,
             errorMessage = errorMessage,
         )
@@ -575,8 +686,6 @@ private data class TraktAuthorizationCodeRequest(
 private data class TraktRefreshTokenRequest(
     @SerialName("refresh_token") val refreshToken: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
-    @SerialName("redirect_uri") val redirectUri: String,
     @SerialName("grant_type") val grantType: String = "refresh_token",
 )
 
@@ -584,7 +693,31 @@ private data class TraktRefreshTokenRequest(
 private data class TraktRevokeRequest(
     @SerialName("token") val token: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
+)
+
+@Serializable
+private data class TraktDeviceCodeRequest(
+    @SerialName("client_id") val clientId: String,
+)
+
+@Serializable
+private data class TraktDeviceTokenRequest(
+    @SerialName("code") val code: String,
+    @SerialName("client_id") val clientId: String,
+)
+
+@Serializable
+private data class TraktDeviceCodeResponse(
+    @SerialName("device_code") val deviceCode: String,
+    @SerialName("user_code") val userCode: String,
+    @SerialName("verification_url") val verificationUrl: String,
+    @SerialName("expires_in") val expiresIn: Int,
+    @SerialName("interval") val interval: Int,
+)
+
+@Serializable
+private data class TraktOAuthError(
+    @SerialName("error") val error: String? = null,
 )
 
 @Serializable
