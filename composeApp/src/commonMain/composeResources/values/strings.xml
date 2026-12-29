@@ -1377,7 +1377,7 @@
     <string name="settings_tmdb_section_localization">LOCALIZATION</string>
     <string name="settings_tmdb_section_modules">MODULES</string>
     <string name="settings_tmdb_section_title">TMDB ENRICHMENT</string>
-    <string name="settings_trakt_approval_redirect">After approval, you will be redirected back automatically.</string>
+    <string name="settings_trakt_approval_redirect">Open the verification page, enter the code shown here, and approve Nuvio. This screen will connect automatically.</string>
     <string name="settings_trakt_authentication">AUTHENTICATION</string>
     <string name="settings_trakt_comments">Comments</string>
     <string name="settings_trakt_comments_description">Show Trakt reviews on metadata pages</string>
@@ -1390,7 +1390,7 @@
     <string name="settings_trakt_features">FEATURES</string>
     <string name="settings_trakt_finish_sign_in">Finish connection approval</string>
     <string name="settings_trakt_intro_description">Sync your watchlist, watch progress, continue watching, scrobbles, and personal lists with Trakt.</string>
-    <string name="settings_trakt_missing_credentials">Missing TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET in local.properties.</string>
+    <string name="settings_trakt_missing_credentials">Missing TRAKT_CLIENT_ID in local.properties.</string>
     <string name="settings_trakt_open_login">Open Trakt Login</string>
     <string name="settings_trakt_save_actions_description">Sync your watchlist, watch progress, continue watching, scrobbles, and personal lists with Trakt.</string>
     <string name="settings_trakt_sign_in_description">Sync your watchlist, watch progress, continue watching, scrobbles, and personal lists with Trakt.</string>
