@@ -32,6 +32,7 @@ interface NuvioPlayerBridge {
         title: String,
         subtitle: String?,
         artworkUrl: String?,
+        externalDisplayArtworkUrl: String?,
     )
     fun clearNowPlayingInfo()
     fun configureVideoOutput(

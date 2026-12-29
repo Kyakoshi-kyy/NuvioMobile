@@ -82,12 +82,14 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func updateNowPlayingMetadata(
         title: String,
         subtitle: String?,
-        artworkUrl: String?
+        artworkUrl: String?,
+        externalDisplayArtworkUrl: String?
     ) {
         ensurePlayerViewController().updateNowPlayingMetadata(
             title: title,
             subtitle: subtitle,
-            artworkUrl: artworkUrl
+            artworkUrl: artworkUrl,
+            externalDisplayArtworkUrl: externalDisplayArtworkUrl
         )
     }
     func clearNowPlayingInfo() { playerVC?.clearNowPlayingInfo() }
@@ -1289,7 +1291,8 @@ final class MPVPlayerViewController: UIViewController {
     func updateNowPlayingMetadata(
         title: String,
         subtitle: String?,
-        artworkUrl: String?
+        artworkUrl: String?,
+        externalDisplayArtworkUrl: String?
     ) {
         cachedNowPlayingMetadata = CachedNowPlayingMetadata(
             title: title,
@@ -1299,7 +1302,7 @@ final class MPVPlayerViewController: UIViewController {
         ExternalDisplayController.shared.updateMetadata(
             title: title,
             subtitle: subtitle,
-            artworkUrl: artworkUrl,
+            artworkUrl: externalDisplayArtworkUrl,
             for: self
         )
         nowPlayingController.updateMetadata(
