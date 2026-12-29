@@ -254,6 +254,7 @@ private fun TraktProviderCard(
         signInDescription = stringResource(Res.string.settings_trakt_sign_in_description),
         finishSignInLabel = stringResource(Res.string.settings_trakt_finish_sign_in),
         approvalDescription = stringResource(Res.string.settings_trakt_approval_redirect),
+        authorizationCode = uiState.authorizationCode,
         connectLabel = stringResource(Res.string.settings_trakt_connect),
         openLoginLabel = stringResource(Res.string.settings_trakt_open_login),
         disconnectLabel = stringResource(Res.string.settings_trakt_disconnect),
