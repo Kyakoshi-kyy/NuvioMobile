@@ -247,7 +247,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             createdAt = token.createdAt,
             expiresIn = token.expiresIn,
         )
-        clearPendingAuthorization()
+        clearPendingAuthorization(cancelPolling = false)
         persist(profileId)
         TraktSyncRepository.clearCurrentProfile()
         TraktLibraryRepository.clearCurrentProfile()
@@ -483,6 +483,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             }
         }
 
+        clearPendingAuthorization()
         authState = TraktAuthState()
         persist(profileId)
         TraktSyncRepository.clearCurrentProfile()
@@ -571,6 +572,8 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     private fun loadFromDisk(profileId: Int) {
+        devicePollingJob?.cancel()
+        devicePollingJob = null
         currentProfileId = profileId
         profileGeneration += 1L
         hasLoaded = true
@@ -585,11 +588,19 @@ object TraktAuthRepository : TrackingAuthProvider {
                 }
         }
         publish(statusMessage = null, errorMessage = null)
+        if (!authState.pendingAuthorizationState.isNullOrBlank() &&
+            !authState.pendingUserCode.isNullOrBlank() &&
+            authState.pendingExpiresAtMillis != null
+        ) {
+            startDevicePolling(profileId)
+        }
     }
 
-    private fun clearPendingAuthorization() {
-        devicePollingJob?.cancel()
-        devicePollingJob = null
+    private fun clearPendingAuthorization(cancelPolling: Boolean = true) {
+        if (cancelPolling) {
+            devicePollingJob?.cancel()
+            devicePollingJob = null
+        }
         authState = authState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtMillis = null,
