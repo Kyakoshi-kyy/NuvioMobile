@@ -97,6 +97,8 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
+        devicePollingJob?.cancel()
+        devicePollingJob = null
         hasLoaded = false
         currentProfileId = 1
         profileGeneration += 1L
