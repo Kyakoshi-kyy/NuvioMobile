@@ -32,3 +32,37 @@ workflows:
           IOS_CONFIGURATION=Debug ./scripts/build-ios-ipa.sh
     artifacts:
       - "**/*.ipa"
+
+  ios-release-ipa:
+    name: Build Release Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+        - ~/.konan
+        - ~/Library/Caches/org.swift.swiftpm
+    environment:
+      groups:
+        - nuvio_keys
+      xcode: latest
+      java: 17
+    scripts:
+      - name: Init iOS submodule (MPVKit)
+        script: git submodule update --init --recursive MPVKit
+      - name: Prepare iOS dependencies and build unsigned Release IPA
+        script: |
+          set -eo pipefail
+          cat > local.properties << EOF
+          NUVIO_SUPABASE_URL=$NUVIO_SUPABASE_URL
+          NUVIO_SUPABASE_ANON_KEY=$NUVIO_SUPABASE_ANON_KEY
+          TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID
+          SIMKL_CLIENT_ID=$SIMKL_CLIENT_ID
+          MDBLIST_CLIENT_ID=$MDBLIST_CLIENT_ID
+          EOF
+          chmod +x ./scripts/prepare-ios-dependencies.sh ./scripts/build-ios-ipa.sh
+          ./scripts/prepare-ios-dependencies.sh
+          IOS_CONFIGURATION=Release ./scripts/build-ios-ipa.sh
+    artifacts:
+      - "**/*.ipa"
