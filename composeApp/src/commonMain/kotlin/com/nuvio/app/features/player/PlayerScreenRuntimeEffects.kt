@@ -988,6 +988,7 @@ private fun PlayerScreenRuntime.buildNowPlayingInfo(): PlayerNowPlayingInfo {
             episodeTitle = activeEpisodeTitle,
         ),
         artworkUrl = firstNonBlankUrl(poster, background),
+        externalDisplayArtworkUrl = firstNonBlankUrl(background, poster),
     )
 }
 

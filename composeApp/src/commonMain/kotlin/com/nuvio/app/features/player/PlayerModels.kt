@@ -322,4 +322,5 @@ data class PlayerNowPlayingInfo(
     val title: String,
     val subtitle: String? = null,
     val artworkUrl: String? = null,
+    val externalDisplayArtworkUrl: String? = null,
 )
