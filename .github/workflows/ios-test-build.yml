@@ -71,7 +71,7 @@ jobs:
           for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
             value="${!key}"
             if [[ -n "${value}" ]]; then
-              printf '%s=%s\\n' "${key}" "${value}" >> local.properties
+              printf '%s=%s\n' "${key}" "${value}" >> local.properties
             fi
           done
       - name: Prepare iOS dependencies
