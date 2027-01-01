@@ -67,14 +67,13 @@ jobs:
         run: |
           # Keep credentials in GitHub Actions secrets and write the properties file
           # only on the ephemeral runner. Never commit local.properties.
-          {
-            [[ -z "${NUVIO_SUPABASE_URL}" ]] || printf 'NUVIO_SUPABASE_URL=%s\\n' "${NUVIO_SUPABASE_URL}"
-            [[ -z "${NUVIO_SUPABASE_ANON_KEY}" ]] || printf 'NUVIO_SUPABASE_ANON_KEY=%s\\n' "${NUVIO_SUPABASE_ANON_KEY}"
-            [[ -z "${TRAKT_CLIENT_ID}" ]] || printf 'TRAKT_CLIENT_ID=%s\\n' "${TRAKT_CLIENT_ID}"
-            [[ -z "${SIMKL_CLIENT_ID}" ]] || printf 'SIMKL_CLIENT_ID=%s\\n' "${SIMKL_CLIENT_ID}"
-            [[ -z "${MDBLIST_CLIENT_ID}" ]] || printf 'MDBLIST_CLIENT_ID=%s\\n' "${MDBLIST_CLIENT_ID}"
-          } > local.properties
-
+          : > local.properties
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
+            value="${!key}"
+            if [[ -n "${value}" ]]; then
+              printf '%s=%s\\n' "${key}" "${value}" >> local.properties
+            fi
+          done
       - name: Prepare iOS dependencies
         run: ./scripts/prepare-ios-dependencies.sh
 
