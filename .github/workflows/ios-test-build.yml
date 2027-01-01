@@ -31,7 +31,11 @@ jobs:
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
       NUVIO_GRADLE_JVMARGS: -Xmx4608M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
       NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4608M
-      RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+      NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+      NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+      MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
 
     steps:
       - name: Check out source
@@ -61,13 +65,15 @@ jobs:
 
       - name: Configure runtime properties
         run: |
-          # Gradle declares local.properties as an optional input, but its file must
-          # exist when the task is configured. Create it even when no secret is set.
-          touch local.properties
-          if [[ -n "${RELEASE_PROPERTIES_BASE64}" ]]; then
-            printf '%s' "${RELEASE_PROPERTIES_BASE64}" | base64 --decode > local.properties
-            sed -i '' -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
-          fi
+          # Keep credentials in GitHub Actions secrets and write the properties file
+          # only on the ephemeral runner. Never commit local.properties.
+          {
+            [[ -z "${NUVIO_SUPABASE_URL}" ]] || printf 'NUVIO_SUPABASE_URL=%s\\n' "${NUVIO_SUPABASE_URL}"
+            [[ -z "${NUVIO_SUPABASE_ANON_KEY}" ]] || printf 'NUVIO_SUPABASE_ANON_KEY=%s\\n' "${NUVIO_SUPABASE_ANON_KEY}"
+            [[ -z "${TRAKT_CLIENT_ID}" ]] || printf 'TRAKT_CLIENT_ID=%s\\n' "${TRAKT_CLIENT_ID}"
+            [[ -z "${SIMKL_CLIENT_ID}" ]] || printf 'SIMKL_CLIENT_ID=%s\\n' "${SIMKL_CLIENT_ID}"
+            [[ -z "${MDBLIST_CLIENT_ID}" ]] || printf 'MDBLIST_CLIENT_ID=%s\\n' "${MDBLIST_CLIENT_ID}"
+          } > local.properties
 
       - name: Prepare iOS dependencies
         run: ./scripts/prepare-ios-dependencies.sh
